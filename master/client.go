@@ -375,7 +375,12 @@ func (sf *Master) run(ctx context.Context) {
 
 		case frame := <-sf.rcvRaw:
 			idleTimeout3Sine = time.Now() // 每收到一个i帧,S帧,U帧, 重置空闲定时器, t3
-			apci, asduVal := protocol.ParseAPDU(frame.Data)
+			apci, asduVal, err := protocol.ParseAPDU(frame.Data)
+			if err != nil { // cannot happen with the recvLoop length guard, stay defensive
+				sf.Warn("parse apdu failed, %v", err)
+				protocol.ReleaseReceiveFrame(frame)
+				continue
+			}
 			handedOff := false
 			switch head := apci.(type) {
 			case protocol.SAPCI:

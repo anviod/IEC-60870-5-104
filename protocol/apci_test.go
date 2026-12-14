@@ -138,33 +138,57 @@ func Test_parse(t *testing.T) {
 		apdu []byte
 	}
 	tests := []struct {
-		name  string
-		args  args
-		want  interface{}
-		want1 []byte
+		name    string
+		args    args
+		want    interface{}
+		want1   []byte
+		wantErr bool
 	}{
 		{
 			"IAPCI",
 			args{[]byte{StartFrame, 0x04, 0x02, 0x00, 0x03, 0x00}},
 			IAPCI{SendSN: 0x01, RcvSN: 0x01},
 			[]byte{},
+			false,
 		},
 		{
 			"SAPCI",
 			args{[]byte{StartFrame, 0x04, 0x01, 0x00, 0x02, 0x00}},
 			SAPCI{RcvSN: 0x01},
 			[]byte{},
+			false,
 		},
 		{
 			"UAPCI",
 			args{[]byte{StartFrame, 0x04, 0x07, 0x00, 0x00, 0x00}},
 			UAPCI{UStartDTActive},
 			[]byte{},
+			false,
+		},
+		{
+			"short apdu (5 bytes) must error, not panic",
+			args{[]byte{StartFrame, 0x04, 0x07, 0x00, 0x00}},
+			nil,
+			nil,
+			true,
+		},
+		{
+			"empty apdu must error, not panic",
+			args{nil},
+			nil,
+			nil,
+			true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, got1 := ParseAPDU(tt.args.apdu)
+			got, got1, err := ParseAPDU(tt.args.apdu)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("ParseAPDU() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr {
+				return
+			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ParseAPDU() got = %v, want %v", got, tt.want)
 			}

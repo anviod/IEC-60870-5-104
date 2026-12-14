@@ -27,5 +27,10 @@ var (
 	ErrNotAnyObjInfo    = errors.New("asdu: not any object information")
 	ErrTypeIDNotMatch   = errors.New("asdu: type identifier doesn't match call or time tag")
 
+	// ErrLengthMismatch indicates the information-object payload length does
+	// not match the size implied by the variable structure qualifier — extra
+	// trailing bytes are rejected instead of silently truncated.
+	ErrLengthMismatch = errors.New("asdu: information object length does not match variable structure qualifier")
+
 	ErrCmdCause = errors.New("asdu: cause of transmission for command not standard requirement")
 )

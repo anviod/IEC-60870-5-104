@@ -116,22 +116,27 @@ type APCI struct {
 	ctr1, ctr2, ctr3, ctr4 byte
 }
 
-// return frame type , APCI, remain data
-func ParseAPDU(apdu []byte) (interface{}, []byte) {
+// return frame type , APCI, remain data.
+// Returns ErrShortAPDU (instead of panicking) when apdu has fewer than the
+// 6 mandatory APCI bytes.
+func ParseAPDU(apdu []byte) (interface{}, []byte, error) {
+	if len(apdu) < APCICtlFieldSize+2 {
+		return nil, nil, ErrShortAPDU
+	}
 	apci := APCI{apdu[0], apdu[1], apdu[2], apdu[3], apdu[4], apdu[5]}
 	if apci.ctr1&0x01 == 0 {
 		return IAPCI{
 			SendSN: uint16(apci.ctr1)>>1 + uint16(apci.ctr2)<<7,
 			RcvSN:  uint16(apci.ctr3)>>1 + uint16(apci.ctr4)<<7,
-		}, apdu[6:]
+		}, apdu[6:], nil
 	}
 	if apci.ctr1&0x03 == 0x01 {
 		return SAPCI{
 			RcvSN: uint16(apci.ctr3)>>1 + uint16(apci.ctr4)<<7,
-		}, apdu[6:]
+		}, apdu[6:], nil
 	}
 	// apci.ctrl&0x03 == 0x03
 	return UAPCI{
 		Function: apci.ctr1 & 0xfc,
-	}, apdu[6:]
+	}, apdu[6:], nil
 }

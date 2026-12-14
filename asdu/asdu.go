@@ -253,6 +253,14 @@ func (sf *ASDU) MarshalBinary() (data []byte, err error) {
 		return nil, ErrParam
 	case sf.CommonAddrSize == 1 && sf.CommonAddr != GlobalCommonAddr && sf.CommonAddr >= 255:
 		return nil, ErrParam
+	case sf.Variable.Number == 0:
+		return nil, ErrNotAnyObjInfo
+	}
+
+	// reject over-long ASDUs before slicing the fixed bootstrap buffer:
+	// an unchecked length would panic with "slice bounds out of range".
+	if total := sf.IdentifierSize() + len(sf.infoObj); total > ASDUSizeMax {
+		return nil, ErrLengthOutOfRange
 	}
 
 	raw := sf.bootstrap[:(sf.IdentifierSize() + len(sf.infoObj))]
@@ -336,8 +344,10 @@ func (sf *ASDU) fixInfoObjSize() error {
 		return ErrInfoObjIndexFit
 	case size > len(sf.infoObj):
 		return io.EOF
-	case size < len(sf.infoObj): // not explicitly prohibited
-		sf.infoObj = sf.infoObj[:size]
+	case size < len(sf.infoObj):
+		// trailing bytes beyond the VSQ-implied size: reject instead of
+		// silently truncating, so malformed frames are observable.
+		return ErrLengthMismatch
 	}
 
 	return nil

@@ -45,7 +45,7 @@ func BenchmarkParseAPDU_I(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_, _ = protocol.ParseAPDU(data)
+		_, _, _ = protocol.ParseAPDU(data)
 	}
 }
 
@@ -54,7 +54,7 @@ func BenchmarkParseAPDU_S(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_, _ = protocol.ParseAPDU(data)
+		_, _, _ = protocol.ParseAPDU(data)
 	}
 }
 
@@ -63,7 +63,7 @@ func BenchmarkParseAPDU_U(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_, _ = protocol.ParseAPDU(data)
+		_, _, _ = protocol.ParseAPDU(data)
 	}
 }
 

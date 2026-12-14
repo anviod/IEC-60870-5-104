@@ -23,7 +23,10 @@ func TestStressRapidFrameParse(t *testing.T) {
 		if len(s) != 6 {
 			t.Fatalf("bad s-frame len: %d", len(s))
 		}
-		apci, _ := protocol.ParseAPDU(s)
+		apci, _, err := protocol.ParseAPDU(s)
+		if err != nil {
+			t.Fatalf("parse s-frame: %v", err)
+		}
 		if _, ok := apci.(protocol.SAPCI); !ok {
 			t.Fatalf("not SAPCI: %T", apci)
 		}
