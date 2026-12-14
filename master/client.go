@@ -334,7 +334,10 @@ func (sf *Master) run(ctx context.Context) {
 
 	sf.onConnect(sf)
 	for {
-		if atomic.LoadUint32(&sf.isActive) == active && protocol.SeqNoCount(sf.ackNoSend, sf.seqNoSend) <= sf.option.config.SendUnAckLimitK {
+		// IEC 60870-5-104 subclass 5.5: at most k I-frames may be
+		// unacknowledged. Gate *before* sending so that after sendIFrame
+		// the outstanding count never exceeds k.
+		if atomic.LoadUint32(&sf.isActive) == active && protocol.SeqNoCount(sf.ackNoSend, sf.seqNoSend) < sf.option.config.SendUnAckLimitK {
 			select {
 			case o := <-sf.sendASDU:
 				sendIFrame(o)
@@ -537,12 +540,21 @@ func (sf *Master) updateAckNoOut(ackNo uint16) (ok bool) {
 		return false
 	}
 
-	// confirm reception
+	// confirm reception; (ackNo-1)&32767 handles the sequence-number wrap
+	// (ackNo == 0 acknowledges send sequence 32767).
+	wanted := (ackNo - 1) & 32767
+	found := false
 	for i, v := range sf.pending {
-		if v.Seq == (ackNo - 1) {
+		if v.Seq == wanted {
 			sf.pending = sf.pending[i+1:]
+			found = true
 			break
 		}
+	}
+	if !found {
+		// ackNo is inside the sent window but the pending queue does not
+		// contain it: internal inconsistency, treat as fatal.
+		return false
 	}
 
 	sf.ackNoSend = ackNo
