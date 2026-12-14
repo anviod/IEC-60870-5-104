@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Vet
+        run: go vet ./...
+      - name: Test short
+        run: CGO_ENABLED=0 go test -short ./...
+      - name: Test with race detector
+        run: CGO_ENABLED=1 go test -race -count=1 -timeout 120s ./...
+      - name: Bench smoke
+        run: CGO_ENABLED=0 go test -bench=. -benchmem -benchtime=200ms -run='^$' ./internal/driver/ice104/...
+      - name: Stress and race
+        run: CGO_ENABLED=1 go test -race -count=1 -timeout 300s -run 'TestStress|TestRace' ./internal/driver/ice104/...
+      - name: Build driver and simulators
+        run: CGO_ENABLED=0 go build ./... && CGO_ENABLED=0 go build ./cmd/...
+
+  cross:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { goos: linux, goarch: arm, goarm: '7' }
+          - { goos: linux, goarch: arm64 }
+          - { goos: linux, goarch: amd64 }
+          - { goos: windows, goarch: amd64 }
+          - { goos: darwin, goarch: amd64 }
+          - { goos: darwin, goarch: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Cross build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+          CGO_ENABLED: '0'
+        run: go build ./...
