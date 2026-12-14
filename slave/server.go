@@ -24,10 +24,13 @@ import (
 
 // Slave the common server
 type Slave struct {
-	config         protocol.Config
-	params         asdu.Params
-	handler        Handler
-	TLSConfig      *tls.Config
+	config    protocol.Config
+	params    asdu.Params
+	handler   Handler
+	TLSConfig *tls.Config // 非空时 Start/StartContext/ListenAndServer 使用 TLS 监听
+	// MaxConnections limits concurrent master sessions; 0 means unlimited.
+	// Excess connections are accepted and immediately closed.
+	MaxConnections int
 	mux            sync.Mutex
 	sessions       map[*SlaveSession]struct{}
 	listen         net.Listener

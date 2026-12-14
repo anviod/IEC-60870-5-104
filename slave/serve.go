@@ -52,6 +52,15 @@ func (sf *Slave) ServeContext(ctx context.Context, listener net.Listener) error 
 			return err
 		}
 
+		// enforce the concurrent-session limit: accept then close, so the
+		// master sees an immediate EOF instead of a hanging connect.
+		if sf.MaxConnections > 0 && sf.Connections() >= sf.MaxConnections {
+			sf.Warn("max connections (%d) reached, rejecting %s",
+				sf.MaxConnections, conn.RemoteAddr())
+			_ = conn.Close()
+			continue
+		}
+
 		sf.wg.Add(1)
 		go func() {
 			sess := &SlaveSession{
