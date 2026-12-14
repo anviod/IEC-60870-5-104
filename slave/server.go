@@ -7,6 +7,7 @@ package slave
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"sync"
@@ -154,13 +155,32 @@ func (sf *Slave) Close() error {
 	return err
 }
 
-// Send imp interface Connect
+// ErrBroadcastPartial is returned by Send when at least one session failed to
+// accept the ASDU (queue full or connection already closed). Use errors.Is to
+// detect it.
+var ErrBroadcastPartial = errors.New("slave: broadcast delivered to only some sessions")
+
+// Send imp interface Connect. It broadcasts a clone of a to every attached
+// session. Delivery semantics:
+//   - no attached sessions: nil (nothing to deliver);
+//   - all sessions accepted: nil;
+//   - any session failed: error wrapping ErrBroadcastPartial with failed/total
+//     counts — callers can rely on this to detect partial delivery instead of
+//     silently assuming success.
 func (sf *Slave) Send(a *asdu.ASDU) error {
 	sf.mux.Lock()
+	total := len(sf.sessions)
+	failed := 0
 	for k := range sf.sessions {
-		_ = k.Send(a.Clone())
+		if err := k.Send(a.Clone()); err != nil {
+			failed++
+			sf.Debug("broadcast to session failed: %v", err)
+		}
 	}
 	sf.mux.Unlock()
+	if failed > 0 {
+		return fmt.Errorf("%w: %d/%d sessions failed", ErrBroadcastPartial, failed, total)
+	}
 	return nil
 }
 

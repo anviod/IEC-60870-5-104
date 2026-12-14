@@ -36,6 +36,7 @@ type slaveSpec struct {
 	SlaveSession
 	option      DialOption
 	closeCancel context.CancelFunc
+	closeDone   chan struct{} // closed when the dial loop has fully exited
 }
 
 // NewSlaveSpecial new special server
@@ -94,8 +95,13 @@ func (sf *slaveSpec) running() {
 		return
 	}
 	ctx, sf.closeCancel = context.WithCancel(context.Background())
+	done := make(chan struct{})
+	sf.closeDone = done
 	sf.rwMux.Unlock()
-	defer sf.setConnectStatus(protocol.StateInitial)
+	defer func() {
+		sf.setConnectStatus(protocol.StateInitial)
+		close(done)
+	}()
 
 	for {
 		select {
@@ -111,7 +117,14 @@ func (sf *slaveSpec) running() {
 			if !sf.option.autoReconnect {
 				return
 			}
-			time.Sleep(sf.option.reconnectInterval)
+			// cancellable reconnect backoff so Close() is prompt
+			timer := time.NewTimer(sf.option.reconnectInterval)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
 			continue
 		}
 		sf.Debug("connect success")
@@ -121,9 +134,8 @@ func (sf *slaveSpec) running() {
 		select {
 		case <-ctx.Done():
 			return
-		default:
+		case <-time.After(time.Millisecond * time.Duration(500+rand.Intn(500))):
 			// 随机500ms-1s的重试，避免快速重试造成服务器许多无效连接
-			time.Sleep(time.Millisecond * time.Duration(500+rand.Intn(500)))
 		}
 	}
 }
@@ -132,11 +144,18 @@ func (sf *slaveSpec) IsClosed() bool {
 	return sf.connectStatus() == protocol.StateInitial
 }
 
+// Close cancels the dial loop and waits until it has fully exited (including
+// any session teardown). Do not call Close from inside the connection
+// callbacks (onConnect/onConnectionLost) — that would deadlock.
 func (sf *slaveSpec) Close() error {
 	sf.rwMux.Lock()
 	if sf.closeCancel != nil {
 		sf.closeCancel()
 	}
+	done := sf.closeDone
 	sf.rwMux.Unlock()
+	if done != nil {
+		<-done
+	}
 	return nil
 }

@@ -69,6 +69,7 @@ type Master struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	closeCancel context.CancelFunc
+	closeDone   chan struct{} // closed when the dial loop has fully exited
 
 	onConnect        func(c *Master)
 	onConnectionLost func(c *Master)
@@ -134,6 +135,7 @@ func (sf *Master) StartContext(ctx context.Context) error {
 // Connect is
 func (sf *Master) running(parent context.Context) {
 	var ctx context.Context
+	var done chan struct{}
 
 	sf.rwMux.Lock()
 	if !atomic.CompareAndSwapUint32(&sf.status, protocol.StateInitial, protocol.StateDisconnected) {
@@ -141,8 +143,13 @@ func (sf *Master) running(parent context.Context) {
 		return
 	}
 	ctx, sf.closeCancel = context.WithCancel(parent)
+	done = make(chan struct{})
+	sf.closeDone = done
 	sf.rwMux.Unlock()
-	defer sf.setConnectStatus(protocol.StateInitial)
+	defer func() {
+		sf.setConnectStatus(protocol.StateInitial)
+		close(done)
+	}()
 
 	for {
 		select {
@@ -158,7 +165,14 @@ func (sf *Master) running(parent context.Context) {
 			if !sf.option.autoReconnect {
 				return
 			}
-			time.Sleep(sf.option.reconnectInterval)
+			// cancellable reconnect backoff so Close() is prompt
+			timer := time.NewTimer(sf.option.reconnectInterval)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
 			continue
 		}
 		sf.Debug("connect success")
@@ -169,9 +183,8 @@ func (sf *Master) running(parent context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		default:
+		case <-time.After(time.Millisecond * time.Duration(500+rand.Intn(500))):
 			// 随机500ms-1s的重试，避免快速重试造成服务器许多无效连接
-			time.Sleep(time.Millisecond * time.Duration(500+rand.Intn(500)))
 		}
 	}
 }
@@ -632,13 +645,20 @@ func (sf *Master) UnderlyingConn() net.Conn {
 	return sf.conn
 }
 
-// Close close all
+// Close cancels the dial loop and waits until it has fully exited (including
+// any active session teardown). It is safe to call repeatedly. Do not call
+// Close from inside the connection callbacks (onConnect/onConnectionLost) —
+// that would deadlock.
 func (sf *Master) Close() error {
 	sf.rwMux.Lock()
 	if sf.closeCancel != nil {
 		sf.closeCancel()
 	}
+	done := sf.closeDone
 	sf.rwMux.Unlock()
+	if done != nil {
+		<-done
+	}
 	return nil
 }
 
