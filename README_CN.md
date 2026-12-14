@@ -67,3 +67,7 @@ defer srv.Close()
 ## 许可证
 
 详见 [LICENSE](LICENSE)。
+
+## 致谢
+
+本库基于并参考了 [thinkgos/go-iecp5](https://github.com/thinkgos/go-iecp5)。感谢上游项目及其贡献者为 IEC 60870-5-104 协议实现提供的基础工作。

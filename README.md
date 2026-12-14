@@ -67,3 +67,7 @@ More examples in [cmd/](cmd/) and [Best Practices / 最佳实践](docs/最佳实
 ## License
 
 See [LICENSE](LICENSE).
+
+## Acknowledgements
+
+This library is based on and inspired by [thinkgos/go-iecp5](https://github.com/thinkgos/go-iecp5). We gratefully thank the upstream project and its contributors for the original IEC 60870-5-104 implementation.
