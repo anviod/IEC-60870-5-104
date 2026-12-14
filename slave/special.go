@@ -67,10 +67,17 @@ func (sf *slaveSpec) SetConnectionLostHandler(f func(c asdu.Connect)) {
 	sf.connectionLost = f
 }
 
-// Start start the server,and return quickly,if it nil,the server will protocol.StateDisconnected background,other failed
+// Start start the server,and return quickly,if it nil,the server will protocol.StateDisconnected background,other failed.
+// It returns an error immediately if a previous DialOption.SetConfig was invalid.
 func (sf *slaveSpec) Start() error {
 	if sf.option.server == nil {
 		return errors.New("empty remote server")
+	}
+	if sf.option.configErr != nil {
+		return sf.option.configErr
+	}
+	if sf.option.paramsErr != nil {
+		return sf.option.paramsErr
 	}
 
 	go sf.running()

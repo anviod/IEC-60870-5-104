@@ -24,6 +24,12 @@ func (sf *Slave) ServeContext(ctx context.Context, listener net.Listener) error 
 	if listener == nil {
 		return errors.New("nil listener")
 	}
+	if sf.configErr != nil {
+		return sf.configErr
+	}
+	if sf.paramsErr != nil {
+		return sf.paramsErr
+	}
 	sf.mux.Lock()
 	sf.listen = listener
 	sf.mux.Unlock()
@@ -53,10 +59,10 @@ func (sf *Slave) ServeContext(ctx context.Context, listener net.Listener) error 
 				params:   &sf.params,
 				handler:  sf.handler,
 				conn:     conn,
-				rcvASDU:  make(chan receivedASDU, sf.config.RecvUnAckLimitW<<4),
-				sendASDU: make(chan []byte, sf.config.SendUnAckLimitK<<4),
-				rcvRaw:   make(chan *protocol.ReceiveFrame, sf.config.RecvUnAckLimitW<<5),
-				sendRaw:  make(chan []byte, sf.config.SendUnAckLimitK<<5), // may not block!
+				rcvASDU:  make(chan receivedASDU, protocol.ChannelCapacity(sf.config.RecvUnAckLimitW, 4)),
+				sendASDU: make(chan []byte, protocol.ChannelCapacity(sf.config.SendUnAckLimitK, 4)),
+				rcvRaw:   make(chan *protocol.ReceiveFrame, protocol.ChannelCapacity(sf.config.RecvUnAckLimitW, 5)),
+				sendRaw:  make(chan []byte, protocol.ChannelCapacity(sf.config.SendUnAckLimitK, 5)), // may not block!
 
 				onConnection:   sf.onConnection,
 				connectionLost: sf.connectionLost,

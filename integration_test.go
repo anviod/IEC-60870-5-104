@@ -80,6 +80,7 @@ func TestMasterReadsFromSlave(t *testing.T) {
 		SetConfig(protocol.Config{
 			ConnectTimeout0:   5 * time.Second,
 			SendUnAckTimeout1: 2 * time.Second,
+			RecvUnAckTimeout2: 1 * time.Second,
 		})
 	serverAddr := "tcp://" + host + ":" + strconv.Itoa(port)
 	if err := opt.AddRemoteServer(serverAddr); err != nil {
@@ -232,6 +233,7 @@ func TestMasterMultiSession(t *testing.T) {
 				SetConfig(protocol.Config{
 					ConnectTimeout0:   3 * time.Second,
 					SendUnAckTimeout1: 5 * time.Second,
+					RecvUnAckTimeout2: 3 * time.Second,
 				})
 			serverAddr := "tcp://" + host + ":" + strconv.Itoa(port)
 			if err := opt.AddRemoteServer(serverAddr); err != nil {

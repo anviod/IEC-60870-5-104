@@ -77,7 +77,34 @@ type Config struct {
 	IdleTimeout3 time.Duration
 }
 
+// MaxChannelCapacity bounds any channel capacity derived from k/w config
+// values, so that a single session cannot allocate unbounded buffers.
+const MaxChannelCapacity = 4096
+
+// ChannelCapacity converts a uint16 config value shifted left into a safe
+// channel capacity. The arithmetic is done in int space, so large k/w values
+// no longer wrap uint16 (e.g. 4096<<4 == 0 on uint16), and the result is
+// clamped to [1, MaxChannelCapacity] to bound per-session memory.
+func ChannelCapacity(n uint16, shift uint) int {
+	c := int(n) << shift
+	if c > MaxChannelCapacity {
+		c = MaxChannelCapacity
+	}
+	if c < 1 {
+		c = 1
+	}
+	return c
+}
+
 // Valid applies the default (defined by IEC) for each unspecified value.
+// After the per-parameter ranges are checked, the IEC cross-parameter
+// constraints are enforced:
+//
+//	w <= 2/3 k   (subclass 5.5)
+//	t2 < t1      (figures 10/18: the peer must be able to acknowledge
+//	              within t2 before the sender's t1 expires)
+//	t3 > t1      (the idle TESTFR timer must outlive t1, otherwise
+//	              TESTFR would collide with outstanding I-frames)
 func (sf *Config) Valid() error {
 	if sf == nil {
 		return errors.New("invalid pointer")
@@ -117,6 +144,22 @@ func (sf *Config) Valid() error {
 		sf.IdleTimeout3 = 20 * time.Second
 	} else if sf.IdleTimeout3 < IdleTimeout3Min || sf.IdleTimeout3 > IdleTimeout3Max {
 		return errors.New(`IdleTimeout3 "t₃" not in [1 second, 48 hours]`)
+	}
+
+	// cross-parameter constraints (IEC 60870-5-104)
+	// "w" 不超过 2/3 k; for tiny k keep at least w=1 so k in [1,2] stays usable.
+	wMax := sf.SendUnAckLimitK * 2 / 3
+	if wMax < 1 {
+		wMax = 1
+	}
+	if sf.RecvUnAckLimitW > wMax {
+		return errors.New(`RecvUnAckLimitW "w" must be <= 2/3 SendUnAckLimitK "k"`)
+	}
+	if sf.RecvUnAckTimeout2 >= sf.SendUnAckTimeout1 {
+		return errors.New(`RecvUnAckTimeout2 "t₂" must be less than SendUnAckTimeout1 "t₁"`)
+	}
+	if sf.IdleTimeout3 <= sf.SendUnAckTimeout1 {
+		return errors.New(`IdleTimeout3 "t₃" must be greater than SendUnAckTimeout1 "t₁"`)
 	}
 
 	return nil

@@ -7,6 +7,7 @@ package slave
 import (
 	"context"
 	"crypto/tls"
+	"fmt"
 	"net"
 	"sync"
 	"time"
@@ -32,7 +33,9 @@ type Slave struct {
 	onConnection   func(asdu.Connect)
 	connectionLost func(asdu.Connect)
 	log.Logger
-	wg sync.WaitGroup
+	wg        sync.WaitGroup
+	configErr error // SetConfig 校验失败时记录，Start/Serve 时显式回报
+	paramsErr error // SetParams 校验失败时记录，Start/Serve 时显式回报
 }
 
 // NewSlave new a server, default config and default asdu.ParamsWide params
@@ -46,24 +49,40 @@ func NewSlave(handler Handler) *Slave {
 	}
 }
 
-// SetConfig set config if config is valid it will use protocol.DefaultConfig()
+// SetConfig applies cfg. An invalid config is NOT silently replaced by
+// defaults: the config stays unchanged, the error is logged and returned by
+// Start / StartContext / ServeContext.
 func (sf *Slave) SetConfig(cfg protocol.Config) *Slave {
 	if err := cfg.Valid(); err != nil {
-		sf.config = protocol.DefaultConfig()
+		sf.configErr = fmt.Errorf("slave: invalid config: %w", err)
+		sf.Error("%v", sf.configErr)
 	} else {
 		sf.config = cfg
+		sf.configErr = nil
 	}
 	return sf
 }
 
-// SetParams set asdu params if params is valid it will use asdu.ParamsWide
+// SetParams applies p. An invalid params is NOT silently replaced by
+// defaults: the params stay unchanged, the error is logged and returned by
+// Start / StartContext / ServeContext.
 func (sf *Slave) SetParams(p *asdu.Params) *Slave {
 	if err := p.Valid(); err != nil {
-		sf.params = *asdu.ParamsWide
+		sf.paramsErr = fmt.Errorf("slave: invalid params: %w", err)
+		sf.Error("%v", sf.paramsErr)
 	} else {
 		sf.params = *p
+		sf.paramsErr = nil
 	}
 	return sf
+}
+
+// validationError returns the first recorded config/params validation error.
+func (sf *Slave) validationError() error {
+	if sf.configErr != nil {
+		return sf.configErr
+	}
+	return sf.paramsErr
 }
 
 // Start binds addr asynchronously and starts the accept loop. Unlike
@@ -74,9 +93,15 @@ func (sf *Slave) Start(addr string) error {
 }
 
 // StartContext binds addr and serves in the background until ctx is
-// cancelled or Close is called.
+// cancelled or Close is called. It returns an error immediately if a
+// previous SetConfig/SetParams was invalid (no silent defaults). When
+// TLSConfig is set the listener speaks TLS (IEC 62351 style transport
+// security); note this alone does not constitute a full 62351 profile.
 func (sf *Slave) StartContext(ctx context.Context, addr string) error {
-	ln, err := net.Listen("tcp", addr)
+	if err := sf.validationError(); err != nil {
+		return err
+	}
+	ln, err := sf.bindListener(addr)
 	if err != nil {
 		return err
 	}
@@ -91,9 +116,21 @@ func (sf *Slave) StartContext(ctx context.Context, addr string) error {
 	return nil
 }
 
+// bindListener binds addr, using TLS when TLSConfig is configured.
+func (sf *Slave) bindListener(addr string) (net.Listener, error) {
+	if sf.TLSConfig != nil {
+		return tls.Listen("tcp", addr, sf.TLSConfig)
+	}
+	return net.Listen("tcp", addr)
+}
+
 // ListenAndServer is the legacy blocking entry point. Prefer Start for new code.
 func (sf *Slave) ListenAndServer(addr string) {
-	ln, err := net.Listen("tcp", addr)
+	if err := sf.validationError(); err != nil {
+		sf.Error("%v", err)
+		return
+	}
+	ln, err := sf.bindListener(addr)
 	if err != nil {
 		sf.Error("slave listen failed, %v", err)
 		return

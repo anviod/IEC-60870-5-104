@@ -89,6 +89,7 @@ func TestRaceSlaveSessions(t *testing.T) {
 				SetConfig(protocol.Config{
 					ConnectTimeout0:   3 * time.Second,
 					SendUnAckTimeout1: 10 * time.Second,
+					RecvUnAckTimeout2: 5 * time.Second,
 				})
 			serverAddr := "tcp://" + host + ":" + strconv.Itoa(port)
 			if err := opt.AddRemoteServer(serverAddr); err != nil {
@@ -164,6 +165,7 @@ func TestRaceSlaveSpecialState(t *testing.T) {
 			SetConfig(protocol.Config{
 				ConnectTimeout0:   2 * time.Second,
 				SendUnAckTimeout1: 5 * time.Second,
+				RecvUnAckTimeout2: 3 * time.Second,
 			})
 		serverAddr := "tcp://" + host + ":" + strconv.Itoa(port)
 		if err := opt.AddRemoteServer(serverAddr); err != nil {

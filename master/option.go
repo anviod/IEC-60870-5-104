@@ -6,6 +6,7 @@ package master
 
 import (
 	"crypto/tls"
+	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -22,6 +23,8 @@ type Option struct {
 	autoReconnect     bool          // 是否启动重连
 	reconnectInterval time.Duration // 重连间隔时间
 	TLSConfig         *tls.Config   // tls配置
+	configErr         error         // SetConfig 校验失败时记录，Start 时显式回报
+	paramsErr         error         // SetParams 校验失败时记录，Start 时显式回报
 }
 
 // NewOption with default config and default asdu.ParamsWide params
@@ -33,28 +36,42 @@ func NewOption() *Option {
 		true,
 		protocol.DefaultReconnectInterval,
 		nil,
+		nil,
+		nil,
 	}
 }
 
-// SetConfig set config if config is valid it will use protocol.DefaultConfig()
+// SetConfig applies cfg. An invalid config is NOT silently replaced by
+// defaults: the config stays unchanged, the error is stored and returned by
+// StartContext / Start (see ConfigError). Keep the fluent chaining API.
 func (sf *Option) SetConfig(cfg protocol.Config) *Option {
 	if err := cfg.Valid(); err != nil {
-		sf.config = protocol.DefaultConfig()
+		sf.configErr = fmt.Errorf("master: invalid config: %w", err)
 	} else {
 		sf.config = cfg
+		sf.configErr = nil
 	}
 	return sf
 }
 
-// SetParams set asdu params if params is valid it will use asdu.ParamsWide
+// ConfigError returns the error recorded by a failed SetConfig, if any.
+func (sf *Option) ConfigError() error { return sf.configErr }
+
+// SetParams applies p. An invalid params is NOT silently replaced by
+// defaults: the params stay unchanged, the error is stored and returned by
+// StartContext / Start (see ParamsError). Keep the fluent chaining API.
 func (sf *Option) SetParams(p *asdu.Params) *Option {
 	if err := p.Valid(); err != nil {
-		sf.params = *asdu.ParamsWide
+		sf.paramsErr = fmt.Errorf("master: invalid params: %w", err)
 	} else {
 		sf.params = *p
+		sf.paramsErr = nil
 	}
 	return sf
 }
+
+// ParamsError returns the error recorded by a failed SetParams, if any.
+func (sf *Option) ParamsError() error { return sf.paramsErr }
 
 // SetReconnectInterval set tcp  reconnect the host interval when connect failed after try
 func (sf *Option) SetReconnectInterval(t time.Duration) *Option {

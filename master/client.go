@@ -79,10 +79,10 @@ func NewMaster(handler Handler, o *Option) *Master {
 	return &Master{
 		option:           *o,
 		handler:          handler,
-		rcvASDU:          make(chan receivedASDU, o.config.RecvUnAckLimitW<<4),
-		sendASDU:         make(chan []byte, o.config.SendUnAckLimitK<<4),
-		rcvRaw:           make(chan *protocol.ReceiveFrame, o.config.RecvUnAckLimitW<<5),
-		sendRaw:          make(chan []byte, o.config.SendUnAckLimitK<<5), // may not block!
+		rcvASDU:          make(chan receivedASDU, protocol.ChannelCapacity(o.config.RecvUnAckLimitW, 4)),
+		sendASDU:         make(chan []byte, protocol.ChannelCapacity(o.config.SendUnAckLimitK, 4)),
+		rcvRaw:           make(chan *protocol.ReceiveFrame, protocol.ChannelCapacity(o.config.RecvUnAckLimitW, 5)),
+		sendRaw:          make(chan []byte, protocol.ChannelCapacity(o.config.SendUnAckLimitK, 5)), // may not block!
 		Logger:           log.NewLogger("master client => "),
 		onConnect:        func(*Master) {},
 		onConnectionLost: func(*Master) {},
@@ -111,13 +111,20 @@ func (sf *Master) Start() error {
 }
 
 // StartContext starts the master in the background. Cancelling ctx stops the
-// master and prevents further reconnect attempts.
+// master and prevents further reconnect attempts. It returns an error
+// immediately if a previous SetConfig was invalid (no silent defaults).
 func (sf *Master) StartContext(ctx context.Context) error {
 	if sf.option.server == nil {
 		return errors.New("empty remote server")
 	}
 	if ctx == nil {
 		return errors.New("nil context")
+	}
+	if sf.option.configErr != nil {
+		return sf.option.configErr
+	}
+	if sf.option.paramsErr != nil {
+		return sf.option.paramsErr
 	}
 
 	go sf.running(ctx)
