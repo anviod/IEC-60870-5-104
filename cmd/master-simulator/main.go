@@ -5,8 +5,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/anviod/IEC-60870-5-104/internal/driver/ice104/asdu"
-	"github.com/anviod/IEC-60870-5-104/internal/driver/ice104/master"
+	"github.com/anviod/IEC-60870-5-104/asdu"
+	"github.com/anviod/IEC-60870-5-104/master"
 )
 
 type handler struct{ master.NoopHandler }

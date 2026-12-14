@@ -4,8 +4,8 @@ package main
 import (
 	"log"
 
-	"github.com/anviod/IEC-60870-5-104/internal/driver/ice104/asdu"
-	"github.com/anviod/IEC-60870-5-104/internal/driver/ice104/slave"
+	"github.com/anviod/IEC-60870-5-104/asdu"
+	"github.com/anviod/IEC-60870-5-104/slave"
 )
 
 type handler struct{ slave.NoopHandler }

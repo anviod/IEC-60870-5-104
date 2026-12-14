@@ -1,13 +1,12 @@
-# edgeCore IEC 60870-5-104 driver build targets.
-# CGO is disabled so the driver and simulators stay static on edge devices.
+# IEC 60870-5-104 Go library and simulator build targets.
 CGO_ENABLED ?= 0
 CMDS := ./cmd/master-simulator ./cmd/slave-simulator ./cmd/slave-special
 
-.PHONY: all vet test-short test test-race bench stress test-all fmt build build-smoke clean cross \
+.PHONY: all vet test-short test test-race bench test-all fmt build build-smoke clean cross \
 	cross-armv7 cross-arm64 cross-linux-amd64 cross-windows-amd64 \
 	cross-darwin-amd64 cross-darwin-arm64
 
-all: vet test-short test-race build-smoke
+all: vet test-short test-race build
 
 vet:
 	go vet ./...
@@ -22,19 +21,16 @@ test-race:
 	CGO_ENABLED=$(CGO_ENABLED) go test -race -count=1 -timeout 120s ./...
 
 bench:
-	CGO_ENABLED=$(CGO_ENABLED) go test -bench=. -benchmem -benchtime=1s -run=^$ ./internal/driver/ice104/...
+	CGO_ENABLED=$(CGO_ENABLED) go test -bench=. -benchmem -benchtime=1s -run=^$ ./...
 
-stress:
-	CGO_ENABLED=$(CGO_ENABLED) go test -race -count=1 -timeout 300s -run "TestStress|TestRace" ./...
-
-test-all: test-race bench stress
+test-all: test-race bench
 
 build:
 	CGO_ENABLED=$(CGO_ENABLED) go build ./...
 	CGO_ENABLED=$(CGO_ENABLED) go build $(CMDS)
 
 build-smoke:
-	CGO_ENABLED=$(CGO_ENABLED) go build ./internal/driver/...
+	CGO_ENABLED=$(CGO_ENABLED) go build ./...
 
 fmt:
 	gofmt -w .
